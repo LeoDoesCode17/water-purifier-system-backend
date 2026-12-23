@@ -1,8 +1,8 @@
 # app/repositories/user.py
 import uuid
 from sqlmodel import Session, select
-from models.user import User, UserCreate, UserUpdate, User, UserPublic
-from core.security import hash_password
+from app.models.user import User, UserCreate, UserUpdate, User, UserPublic
+from app.core.security import hash_password
 from sqlalchemy.exc import IntegrityError
 from fastapi import HTTPException, status
 

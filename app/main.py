@@ -1,10 +1,7 @@
 from fastapi import FastAPI, Depends
-from core.database import init_db
-from routers import auth
+from app.core.database import init_db
+from app.routers import auth, user
 
 app = FastAPI(dependencies=[Depends(init_db, scope='lifespan')])
 app.include_router(auth.router)
-
-@app.get("/")
-def read_root():
-    return {"Hello": "World"}
+app.include_router(user.router)
