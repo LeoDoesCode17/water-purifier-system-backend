@@ -5,6 +5,7 @@ from app.models.user import User, UserCreate, UserUpdate, User, UserPublic
 from app.core.security import hash_password
 from sqlalchemy.exc import IntegrityError
 from fastapi import HTTPException, status
+from app.exceptions.user import DuplicateUserError, UserNotFoundError
 
 
 def create_user(session: Session, user_in: UserCreate) -> UserPublic:
@@ -17,9 +18,10 @@ def create_user(session: Session, user_in: UserCreate) -> UserPublic:
         session.refresh(db_user)
         return db_user
     except IntegrityError:
-        raise HTTPException(
+        raise DuplicateUserError(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Users with the email or username already exists",
+            message="Users with the email or username already exists",
+            error_code="USER_ERROR",
         )
 
 
@@ -29,7 +31,14 @@ def get_users(session: Session, offset: int = 0, limit: int = 100) -> list[UserP
 
 
 def get_user_by_id(session: Session, user_id: uuid.UUID) -> User | None:
-    return session.get(User, user_id)
+    db_user = session.get(User, user_id)
+    if not db_user:
+        raise UserNotFoundError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            message="User not found",
+            error_code="USER_ERROR",
+        )
+    return db_user
 
 
 def update_user(session: Session, db_user: User, user_in: UserUpdate) -> UserPublic:
@@ -45,12 +54,20 @@ def update_user(session: Session, db_user: User, user_in: UserUpdate) -> UserPub
         session.refresh(db_user)
         return db_user
     except IntegrityError:
-        raise HTTPException(
+        raise DuplicateUserError(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Users with the email already exists",
+            message="Users with the email or username already exists",
+            error_code="USER_ERROR",
         )
 
 
 def get_by_username(session: Session, username: str) -> User | None:
     statement = select(User).where(User.username == username)
-    return session.exec(statement).first()
+    db_user = session.exec(statement).first()
+    if not db_user:
+        raise UserNotFoundError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            message="User not found",
+            error_code="USER_ERROR",
+        )
+    return db_user

@@ -2,9 +2,10 @@
 
 from fastapi import Depends
 from sqlmodel import Session, SQLModel, create_engine
+from app.core.config import settings
 
-POSTGRE_URL = "postgresql+psycopg://admin:password@localhost:5432/mydb"
-engine = create_engine(POSTGRE_URL)
+DATABASE_URL = settings.database_url
+engine = create_engine(DATABASE_URL)
 
 
 def init_db():
