@@ -1,6 +1,6 @@
 import asyncio
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 import json
 import logging
 import re
@@ -8,6 +8,7 @@ import time
 from typing import Any, Optional
 
 import aiomqtt
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.core.config import settings
@@ -15,6 +16,7 @@ from app.core.database import engine
 from app.exceptions.purifier import PurifierNotFoundError
 from app.models.purifier import Purifier
 from app.repositories import purifier_session
+from app.repositories import purifier_session, reading as reading_repo
 
 logger = logging.getLogger(__name__)
 
@@ -132,6 +134,8 @@ def _normalize_session_payload(data: dict[str, Any], mac: str) -> dict[str, Any]
 
 
 def handle_message(topic: ParsedTopic, payload: bytes | str) -> None:
+    received_at = datetime.now(timezone.utc)
+
     if not is_registered_mac(topic.mac):
         logger.debug(
             "Ignored %s/%s/%s: MAC not registered", topic.key1, topic.mac, topic.key2
@@ -168,9 +172,32 @@ def handle_message(topic: ParsedTopic, payload: bytes | str) -> None:
                 return
 
         elif topic.key2 == "readings":
-            logger.debug("Received readings from %s: %s", topic.mac, data)
-
-
+            try:
+                record = reading_repo.create_reading(
+                    db=db,
+                    fields=data,
+                    received_at=received_at,
+                )
+                if record is None:
+                    logger.debug(
+                        "Duplicate reading ignored for session %s from %s",
+                        data.get("session_id"),
+                        topic.mac,
+                    )
+                else:
+                    logger.debug(
+                        "Inserted reading for session %s at %s",
+                        record.session_id,
+                        record.recorded_at.isoformat(),
+                    )
+            except IntegrityError as exc:
+                logger.warning(
+                    "Skipped reading from %s (missing session or constraint): %s",
+                    topic.mac,
+                    exc,
+                )
+            except ValueError as exc:
+                logger.warning("Invalid reading payload from %s: %s", topic.mac, exc)
 # ---- Listener --------------------------------------------------------------------
 
 
