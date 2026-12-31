@@ -2,11 +2,14 @@ from datetime import datetime, timezone
 import logging
 from typing import Any
 from uuid import UUID
+import uuid
+
+from fastapi import HTTPException, status
 
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, select, update
+from sqlmodel import Session, select, update, col
 
-from app.exceptions.purifier import PurifierNotFoundError
+from app.exceptions.purifier_session import PurifierSessionNotFoundError
 from app.models.purifier_session import PurifierSession, PurifierSessionStatus
 from app.repositories import purifier
 
@@ -35,6 +38,43 @@ UPDATABLE_FIELDS = {
     "final_temperature_celcius",
     "is_finished",
 }
+
+
+def get_by_id(db: Session, session_id: uuid.UUID):
+    db_purifier_session = db.exec(
+        select(PurifierSession).where(PurifierSession.id == session_id)
+    ).first()
+
+    if not db_purifier_session:
+        raise PurifierSessionNotFoundError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            message="Not found purifier session with given id",
+            error_code="PURIFIER_SESSION_ERROR",
+        )
+
+    return db_purifier_session
+
+
+def get_by_mac_and_status(
+    db: Session,
+    mac_address: str,
+    status: PurifierSessionStatus,
+    *,
+    limit: int = 20,
+    offset: int = 0,
+) -> list[PurifierSession]:
+    db_purifier = purifier.get_by_mac_address(session=db, mac_address=mac_address)
+    statement = (
+        select(PurifierSession)
+        .where(
+            PurifierSession.purifier_id == db_purifier.id,
+            PurifierSession.status == status.value,
+        )
+        .order_by(col(PurifierSession.started_at).desc())
+        .offset(offset)
+        .limit(limit)
+    )
+    return list(db.exec(statement).all())
 
 
 def _parse_uuid(value: Any) -> UUID:
